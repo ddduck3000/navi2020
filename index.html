@@ -225,20 +225,32 @@
     .custom-bookmarks-title {
       font-weight: 500;
     }
+    .custom-bookmarks-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
     .custom-bookmarks-actions button {
       font-size: 12px;
       padding: 3px 8px;
       border-radius: 999px;
       border: 1px solid var(--border-soft);
-      background: var(--bg-elevated);
+      background: var(--bg);
       cursor: pointer;
     }
     .custom-bookmarks-actions button:hover {
-      background: var(--bg-soft);
+      background: rgba(250, 204, 21, 0.12);
+    }
+    .custom-bookmarks-actions button.active {
+      border-color: var(--accent);
+      background: rgba(250, 204, 21, 0.18);
+      color: var(--text);
+      font-weight: 600;
     }
     .custom-empty {
       font-size: 12px;
-      color: var(--muted);
+      color: var(--text-muted);
       margin-top: 2px;
     }
     .columns {
@@ -283,20 +295,133 @@
       font-size: 14px;
     }
 
-    /* 我的收藏：横向标签式布局 */
+    /* 我的收藏：普通模式保持干净；编辑模式下显示删除按钮并支持跨分类拖动 */
+    .favorites-toolbar {
+      display: flex;
+      justify-content: flex-end;
+      margin: -4px 0 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .favorites-mode-hint {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.12);
+    }
+    .favorites-groups {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px 18px;
+      align-items: flex-start;
+    }
+    .favorite-category-card {
+      padding: 10px 12px 12px;
+      border-radius: 10px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-soft);
+      min-height: 72px;
+      transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+    }
+    .favorites-groups.is-editing .favorite-category-card {
+      border-style: dashed;
+    }
+    .favorite-category-card.favorite-drop-active {
+      border-color: var(--accent);
+      background: rgba(250, 204, 21, 0.10);
+      box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.12) inset;
+    }
+    .favorite-category-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .favorite-category-title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .favorite-count {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
     .favorites-links {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px 12px;
-      padding: 4px 0;
+      gap: 8px 10px;
+      padding: 2px 0;
     }
-    .favorites-links a {
-      font-size: 14px;
-      padding: 4px 10px;
+    .favorite-item {
+      display: inline-flex;
+      align-items: center;
+      overflow: hidden;
       border-radius: 999px;
-      background: var(--bg-panel);
+      background: var(--bg);
       border: 1px solid var(--border-soft);
       white-space: nowrap;
+      transition: opacity .15s ease, transform .15s ease, border-color .15s ease;
+    }
+    .favorite-item.editing {
+      cursor: grab;
+      border-color: rgba(148, 163, 184, 0.55);
+    }
+    .favorite-item.editing:active {
+      cursor: grabbing;
+    }
+    .favorite-item.dragging {
+      opacity: .45;
+      transform: scale(.98);
+    }
+    .favorite-drag-handle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 22px;
+      margin-left: 4px;
+      color: var(--text-muted);
+      font-size: 14px;
+      letter-spacing: -3px;
+      user-select: none;
+    }
+    .favorite-item a {
+      display: inline-flex;
+      align-items: center;
+      max-width: 190px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 14px;
+      padding: 4px 10px;
+      white-space: nowrap;
+    }
+    .favorite-item.editing a {
+      padding-left: 4px;
+    }
+    .favorite-delete {
+      width: 22px;
+      height: 22px;
+      margin-right: 3px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      line-height: 20px;
+      font-size: 16px;
+    }
+    .favorite-delete:hover {
+      background: rgba(239, 68, 68, 0.12);
+      color: #dc2626;
+    }
+    .favorite-empty {
+      font-size: 12px;
+      color: var(--text-muted);
+      padding: 4px 0;
+    }
+    .favorite-edit-tip {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
     }
 
     .empty-hint {
@@ -339,8 +464,11 @@
         font-size: 13px;
       }
       .section-links a,
-      .favorites-links a {
+      .favorite-item a {
         font-size: 13px;
+      }
+      .favorites-groups {
+        grid-template-columns: 1fr;
       }
     }
   </style>
@@ -406,7 +534,7 @@
     <main>
       <div
         class="panel"
-        v-if="activeTab === 'favorites' ? allCustomLinks.length : currentSections.length"
+        v-if="activeTab === 'favorites' ? hasFavoriteLinks : currentSections.length"
       >
         <!-- 常用链接 / 工作网站 / 数码爱好：2×2 布局 -->
         <template v-if="activeTab !== 'favorites'">
@@ -428,24 +556,57 @@
           </div>
         </template>
 
-        <!-- 我的收藏：单大块，横向标签式布局 -->
+        <!-- 我的收藏：生活收藏 / 工作收藏。普通模式只显示网站；编辑模式下支持删除和跨分类拖动 -->
         <template v-else>
-          <div class="col" style="max-width: 100%; margin: 0 auto;">
-            <div class="favorites-links">
-              <a v-for="link in allCustomLinks"
-                 :key="link.id || link.url"
-                 :href="link.url"
-                 target="_blank"
-                 rel="noopener noreferrer">
-                {{ link.name }}
-              </a>
+          <div class="favorites-toolbar" v-if="allCustomLinks.length">
+            <span class="favorites-mode-hint" v-if="favoriteEditMode">编辑模式：可删除，也可把网站拖到另一类收藏中。</span>
+            <span class="favorites-mode-hint" v-else>普通模式：点击网站直接打开；需要整理时请进入编辑模式。</span>
+          </div>
+          <div class="favorites-groups" :class="{ 'is-editing': favoriteEditMode }">
+            <div class="favorite-category-card"
+                 v-for="cat in favoriteCategoryList"
+                 :key="cat.id"
+                 :class="{ 'favorite-drop-active': favoriteEditMode && draggingFavorite && draggingFavorite.category !== cat.id }"
+                 @dragover.prevent="onFavoriteDragOver(cat.id, $event)"
+                 @dragenter.prevent
+                 @drop.prevent="onFavoriteDrop(cat.id)">
+              <div class="favorite-category-head">
+                <div class="favorite-category-title">{{ cat.label }}</div>
+                <div class="favorite-count">{{ favoriteLinksByCategory[cat.id].length }} 个</div>
+              </div>
+              <div class="favorites-links" v-if="favoriteLinksByCategory[cat.id].length">
+                <span class="favorite-item"
+                      v-for="link in favoriteLinksByCategory[cat.id]"
+                      :key="link.id || link.url"
+                      :class="{ editing: favoriteEditMode, dragging: draggingFavorite && draggingFavorite.id === link.id }"
+                      :draggable="favoriteEditMode"
+                      @dragstart="onFavoriteDragStart(link, $event)"
+                      @dragend="onFavoriteDragEnd">
+                  <span class="favorite-drag-handle" v-if="favoriteEditMode" title="拖动到另一类">⋮⋮</span>
+                  <a :href="link.url"
+                     target="_blank"
+                     rel="noopener noreferrer"
+                     :title="link.url"
+                     @click="onFavoriteLinkClick($event)">
+                    {{ link.name }}
+                  </a>
+                  <button type="button"
+                          v-if="favoriteEditMode"
+                          class="favorite-delete"
+                          title="删除收藏"
+                          @click.stop.prevent="deleteCustomLink(link)">×</button>
+                </span>
+              </div>
+              <div class="favorite-empty" v-else>暂无{{ cat.label }}</div>
+              <div class="favorite-edit-tip" v-if="favoriteEditMode">拖到另一类即可转换分类。</div>
             </div>
           </div>
         </template>
       </div>
 
       <div class="empty-hint" v-else>
-        没找到和「{{ keyword }}」相关的链接，可以尝试更短的关键词。
+        <template v-if="activeTab === 'favorites'">暂无收藏。可以在下方添加生活收藏或工作收藏。</template>
+        <template v-else>没找到和「{{ keyword }}」相关的链接，可以尝试更短的关键词。</template>
       </div>
     </main>
 
@@ -453,11 +614,17 @@
       <div class="custom-bookmarks-header">
         <div class="custom-bookmarks-title">我的收藏（云端同步）</div>
         <div class="custom-bookmarks-actions">
-          <button type="button" @click="addCustomLink()">＋ 添加当前标签链接</button>
+          <button type="button" @click="addCustomLink('life')">＋ 添加生活收藏</button>
+          <button type="button" @click="addCustomLink('work')">＋ 添加工作收藏</button>
+          <button type="button"
+                  :class="{ active: favoriteEditMode }"
+                  @click="toggleFavoriteEditMode">
+            {{ favoriteEditMode ? '完成编辑' : '编辑收藏' }}
+          </button>
         </div>
       </div>
       <div class="custom-empty">
-        已收藏的站点会在上方「我的收藏」标签页中显示。
+        已收藏的站点会按「生活收藏 / 工作收藏」分类显示；编辑模式下可删除，也可拖动到另一类。
       </div>
     </section>
   </div>
@@ -522,7 +689,17 @@
           work: [],
           digital: []
         },
+        favoriteCategoryList: [
+          { id: 'life', label: '生活收藏' },
+          { id: 'work', label: '工作收藏' }
+        ],
+        favoriteLinksByCategory: {
+          life: [],
+          work: []
+        },
         allCustomLinks: [],
+        favoriteEditMode: false,
+        draggingFavorite: null,
         sectionsByTab: {
           common: [
             {"id":"common_1","title":"办公","links":[{"name":"科学院","url":"http://www.sdas.org/"},{"name":"材料所","url":"http://www.sdxcl.com/"},{"name":"126","url":"http://www.126.com/"},{"name":"院邮箱","url":"http://mail.sdas.org/"},{"name":"校邮箱","url":"https://mail.qlu.edu.cn/"},{"name":"山艺","url":"http://www.sdca.edu.cn/"},{"name":"招办","url":"http://zsbgs.sdca.edu.cn/"},{"name":"教育厅","url":"http://edu.shandong.gov.cn/"},{"name":"招考院","url":"http://www.sdzk.cn/"}]},
@@ -595,6 +772,9 @@
       currentSections() {
         return this.sectionsByTab[this.activeTab] || [];
       },
+      hasFavoriteLinks() {
+        return this.allCustomLinks.length > 0;
+      },
       columns() {
         const cols = [[], [], [], []];
         // 常用链接：按行分成四个框，每个框 5 个小类目
@@ -629,6 +809,17 @@
           window.open(url, '_blank');
         }
       },
+      normalizeFavoriteCategory(tab) {
+        // 兼容旧数据：原来收藏可能存成 common / digital / favorites，这里统一归到生活收藏。
+        if (tab === 'work' || tab === 'favorite_work' || tab === 'work_favorite') return 'work';
+        return 'life';
+      },
+      normalizeUrl(url) {
+        const value = (url || '').trim();
+        if (!value) return '';
+        if (/^https?:\/\//i.test(value)) return value;
+        return 'https://' + value;
+      },
       async loadCustomLinks() {
         try {
           const { data, error } = await sb
@@ -639,36 +830,38 @@
             console.error('加载云端收藏失败', error);
             return;
           }
-          const map = { common: [], work: [], digital: [] };
+          const groups = { life: [], work: [] };
           const all = [];
           (data || []).forEach(row => {
-            const tab = row.tab || 'common';
-            if (!map[tab]) map[tab] = [];
+            const category = this.normalizeFavoriteCategory(row.tab);
             const linkObj = {
               id: row.id,
               name: row.name,
               url: row.url,
-              tab
+              tab: category,
+              category
             };
-            map[tab].push(linkObj);
+            groups[category].push(linkObj);
             all.push(linkObj);
           });
-          this.customLinks = map;
+          this.favoriteLinksByCategory = groups;
           this.allCustomLinks = all;
         } catch (e) {
           console.error('加载云端收藏异常', e);
         }
       },
-      async addCustomLink() {
-        const tab = this.activeTab;
-        const name = prompt('请输入名称，例如：ChatGPT');
+      async addCustomLink(category = 'life') {
+        const tab = this.normalizeFavoriteCategory(category);
+        const categoryName = tab === 'work' ? '工作收藏' : '生活收藏';
+        const name = prompt(`请输入${categoryName}名称，例如：ChatGPT`);
         if (!name) return;
-        const url = prompt('请输入链接地址（以 http 开头）：');
+        const inputUrl = prompt('请输入链接地址，例如：https://chat.openai.com/');
+        const url = this.normalizeUrl(inputUrl);
         if (!url) return;
         try {
           const { data, error } = await sb
             .from('bookmarks')
-            .insert({ tab, name, url })
+            .insert({ tab, name: name.trim(), url })
             .select()
             .single();
           if (error) {
@@ -680,14 +873,110 @@
             id: data.id,
             name: data.name,
             url: data.url,
-            tab: data.tab || tab
+            tab,
+            category: tab
           };
-          if (!this.customLinks[tab]) this.customLinks[tab] = [];
-          this.customLinks[tab].push(linkObj);
+          this.favoriteLinksByCategory[tab].push(linkObj);
           this.allCustomLinks.push(linkObj);
+          this.activeTab = 'favorites';
         } catch (e) {
           console.error('新增收藏异常', e);
           alert('新增收藏异常，请稍后重试');
+        }
+      },
+      toggleFavoriteEditMode() {
+        this.favoriteEditMode = !this.favoriteEditMode;
+        this.draggingFavorite = null;
+        this.activeTab = 'favorites';
+      },
+      onFavoriteLinkClick(event) {
+        if (this.favoriteEditMode) {
+          event.preventDefault();
+        }
+      },
+      onFavoriteDragStart(link, event) {
+        if (!this.favoriteEditMode) {
+          event.preventDefault();
+          return;
+        }
+        this.draggingFavorite = link;
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', String(link.id || link.url));
+        }
+      },
+      onFavoriteDragOver(targetCategory, event) {
+        if (!this.favoriteEditMode || !this.draggingFavorite || !event.dataTransfer) return;
+        const category = this.normalizeFavoriteCategory(targetCategory);
+        event.dataTransfer.dropEffect = this.draggingFavorite.category === category ? 'none' : 'move';
+      },
+      onFavoriteDragEnd() {
+        this.draggingFavorite = null;
+      },
+      async onFavoriteDrop(targetCategory) {
+        if (!this.favoriteEditMode || !this.draggingFavorite) return;
+        const link = this.draggingFavorite;
+        this.draggingFavorite = null;
+        const category = this.normalizeFavoriteCategory(targetCategory);
+        const oldCategory = link.category || this.normalizeFavoriteCategory(link.tab);
+        if (oldCategory === category) return;
+        await this.moveCustomLink(link, category);
+      },
+      async moveCustomLink(link, targetCategory) {
+        const newCategory = this.normalizeFavoriteCategory(targetCategory);
+        const oldCategory = link.category || this.normalizeFavoriteCategory(link.tab);
+        if (!link || !link.id || oldCategory === newCategory) return;
+
+        const oldGroups = {
+          life: [...this.favoriteLinksByCategory.life],
+          work: [...this.favoriteLinksByCategory.work]
+        };
+        const oldAll = [...this.allCustomLinks];
+        const movedLink = { ...link, tab: newCategory, category: newCategory };
+
+        this.favoriteLinksByCategory[oldCategory] = this.favoriteLinksByCategory[oldCategory]
+          .filter(item => item.id !== link.id);
+        this.favoriteLinksByCategory[newCategory].push(movedLink);
+        this.allCustomLinks = this.allCustomLinks.map(item => item.id === link.id ? movedLink : item);
+
+        try {
+          const { error } = await sb
+            .from('bookmarks')
+            .update({ tab: newCategory })
+            .eq('id', link.id);
+          if (error) {
+            throw error;
+          }
+        } catch (e) {
+          this.favoriteLinksByCategory = oldGroups;
+          this.allCustomLinks = oldAll;
+          console.error('移动收藏分类失败', e);
+          alert('移动收藏分类失败，请检查 Supabase 是否允许更新操作');
+        }
+      },
+      async deleteCustomLink(link) {
+        if (!link || !link.id) {
+          alert('该收藏缺少云端 ID，无法删除');
+          return;
+        }
+        if (!confirm(`确定删除“${link.name}”吗？`)) return;
+        try {
+          const { error } = await sb
+            .from('bookmarks')
+            .delete()
+            .eq('id', link.id);
+          if (error) {
+            console.error('删除收藏失败', error);
+            alert('删除收藏失败，请检查 Supabase 是否允许删除操作');
+            return;
+          }
+          const category = link.category || this.normalizeFavoriteCategory(link.tab);
+          this.favoriteLinksByCategory[category] = this.favoriteLinksByCategory[category]
+            .filter(item => item.id !== link.id);
+          this.allCustomLinks = this.allCustomLinks.filter(item => item.id !== link.id);
+        } catch (e) {
+          console.error('删除收藏异常', e);
+          alert('删除收藏异常，请稍后重试');
         }
       }
     },
