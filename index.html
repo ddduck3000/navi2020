@@ -932,7 +932,7 @@
           work: [...this.favoriteLinksByCategory.work]
         };
         const oldAll = [...this.allCustomLinks];
-        const movedLink = { ...link, tab: newCategory, category: newCategory };
+        let movedLink = { ...link, tab: newCategory, category: newCategory };
 
         this.favoriteLinksByCategory[oldCategory] = this.favoriteLinksByCategory[oldCategory]
           .filter(item => item.id !== link.id);
@@ -940,18 +940,51 @@
         this.allCustomLinks = this.allCustomLinks.map(item => item.id === link.id ? movedLink : item);
 
         try {
-          const { error } = await sb
+          // 关键修正：拖动后必须确认数据库真正写入成功。
+          // 仅调用 update() 时，Supabase RLS 权限不足可能出现“前端移动了，但云端没有改”的情况。
+          const { data, error } = await sb
             .from('bookmarks')
             .update({ tab: newCategory })
-            .eq('id', link.id);
-          if (error) {
-            throw error;
+            .eq('id', link.id)
+            .select('id, name, url, tab')
+            .single();
+
+          if (error || !data || this.normalizeFavoriteCategory(data.tab) !== newCategory) {
+            throw error || new Error('数据库未返回已更新的收藏记录');
           }
-        } catch (e) {
-          this.favoriteLinksByCategory = oldGroups;
-          this.allCustomLinks = oldAll;
-          console.error('移动收藏分类失败', e);
-          alert('移动收藏分类失败，请检查 Supabase 是否允许更新操作');
+        } catch (updateError) {
+          // 兼容部分 Supabase 表只开放 insert/delete、没有开放 update 的情况：
+          // 如果直接 update 失败，则尝试删除旧记录并插入新分类记录。
+          try {
+            const { error: deleteError } = await sb
+              .from('bookmarks')
+              .delete()
+              .eq('id', link.id);
+            if (deleteError) throw deleteError;
+
+            const { data: inserted, error: insertError } = await sb
+              .from('bookmarks')
+              .insert({ tab: newCategory, name: link.name, url: link.url })
+              .select('id, name, url, tab')
+              .single();
+            if (insertError || !inserted) throw insertError || new Error('重新插入收藏失败');
+
+            movedLink = {
+              id: inserted.id,
+              name: inserted.name,
+              url: inserted.url,
+              tab: newCategory,
+              category: newCategory
+            };
+            this.favoriteLinksByCategory[newCategory] = this.favoriteLinksByCategory[newCategory]
+              .map(item => item.id === link.id ? movedLink : item);
+            this.allCustomLinks = this.allCustomLinks.map(item => item.id === link.id ? movedLink : item);
+          } catch (fallbackError) {
+            this.favoriteLinksByCategory = oldGroups;
+            this.allCustomLinks = oldAll;
+            console.error('移动收藏分类失败', updateError, fallbackError);
+            alert('移动收藏分类失败：云端没有保存成功。请检查 Supabase 是否允许 update，或同时允许 delete 和 insert。');
+          }
         }
       },
       async deleteCustomLink(link) {
